@@ -13,11 +13,36 @@ datasource db {
 
 }
 
-model User{
+model User {
   id String @id @default(uuid())
   name String
   email String @unique
   password String
   createdAt DateTime @default(now())
 
+  groundStations GroundStation[]
+  sessions       Session[]
+}
+
+model GroundStation {
+  id        String   @id @default(uuid())
+  name      String
+  latitude  Float
+  longitude Float
+  altitude  Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  revoked          Boolean  @default(false)
 }

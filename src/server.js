@@ -1,53 +1,85 @@
-import express from "express"
-import {config} from "dotenv"
-import { connectDB,disconnectDB } from "./config/db.js";
+import express from "express";
+import { config } from "dotenv";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import { connectDB, disconnectDB } from "./config/db.js";
+
+// Load environment variables
+config();
+
+// Assert required environment variables
+if (!process.env.JWT_SECRET) {
+    console.error("FATAL ERROR: JWT_SECRET environment variable is missing!");
+    process.exit(1);
+}
+
+// Import routes & middleware
+import authRoutes from "./routes/authRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+import groundStationRoutes from "./routes/groundStationRoutes.js";
+import stubRoutes from "./routes/stubRoutes.js";
+import AppError from "./utils/AppError.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+
 const app = express();
 
-//import routes
+// CORS middleware
+app.use(cors({
+    origin: ["http://localhost:3000", "http://localhost:5173"],
+    credentials: true,
+}));
 
-
-import authRoutes from './routes/authRoutes.js'
-config();
+// Connect Database
 connectDB();
 
-//body parsing in middleare
+// Body parsing and cookie parsing middleware
 app.use(express.json());
-app.use(express.urlencoded({extended:true}));
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
+// API Routes
+app.use("/auth", authRoutes);
+app.use("/users", userRoutes);
+app.use("/ground-stations", groundStationRoutes);
 
-//api routes
+// TEMPORARY STUBS — replace with real routes once Satellites/Passes/
+// Notifications phases are implemented. Prevents frontend 404 crashes
+// in the meantime.
+app.use("/favorites", stubRoutes);
+app.use("/passes", stubRoutes);
+app.use("/notifications", stubRoutes);
 
-app.use('/auth',authRoutes)
-
-app.get('/hello',(req,res)=>{
-    res.json({message:"hello world"})
-})
-
-const PORT=5001;
-const server = app.listen(PORT,()=>{
-    console.log(`server running on port ${PORT}`)
-
+// Catch-all 404 handler
+app.use((req, res, next) => {
+    next(new AppError(`Cannot find ${req.originalUrl} on this server!`, 404));
 });
 
-process.on("unhandledRejection",async (err)=>{
-    console.error("Unhandle rejection:",err);
-    server.close(async()=>{
+// Centralized Error Handling Middleware (must be last)
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5001;
+const server = app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
+
+process.on("unhandledRejection", async (err) => {
+    console.error("Unhandled rejection:", err);
+    server.close(async () => {
         await disconnectDB();
         process.exit(1);
-    })
-})
+    });
+});
 
-process.on("uncaughtException",async(err)=>{
-    console.error("uncaught exception:",err);
+process.on("uncaughtException", async (err) => {
+    console.error("Uncaught exception:", err);
     await disconnectDB();
     process.exit(1);
 });
 
-process.on("SIGTERM",async()=>{
-    console.log("SIGTERM recieved, shutting down gracefully");
-    server.close(async()=>{
+process.on("SIGTERM", async () => {
+    console.log("SIGTERM received, shutting down gracefully");
+    server.close(async () => {
         await disconnectDB();
         process.exit(0);
-    })
-})
-
+    });
+});
