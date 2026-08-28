@@ -5,23 +5,28 @@
 
 generator client {
   provider = "prisma-client-js"
-  
 }
 
 datasource db {
   provider = "postgresql"
-
 }
 
 model User {
-  id String @id @default(uuid())
-  name String
-  email String @unique
-  password String
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  groundStations GroundStation[]
-  sessions       Session[]
+  sessions                 Session[]
+  groundStations           GroundStation[]
+  favorites                Favorite[]
+  notificationPreferences  NotificationPreference[]
+  notifications            Notification[]
+  passLogs                 PassLog[]
+
+  @@map("users")
 }
 
 model GroundStation {
@@ -35,6 +40,10 @@ model GroundStation {
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  passes Pass[]
+
+  @@map("ground_stations")
 }
 
 model Session {
@@ -45,4 +54,114 @@ model Session {
   expiresAt        DateTime
   createdAt        DateTime @default(now())
   revoked          Boolean  @default(false)
+
+  @@map("sessions")
+}
+
+model Satellite {
+  id        String   @id @default(uuid())
+  name      String
+  noradId   String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tleData                  TleData[]
+  passes                   Pass[]
+  favorites                Favorite[]
+  notificationPreferences  NotificationPreference[]
+
+  @@map("satellites")
+}
+
+model TleData {
+  id          String    @id @default(uuid())
+  satelliteId String
+  satellite   Satellite @relation(fields: [satelliteId], references: [id], onDelete: Cascade)
+  line1       String
+  line2       String
+  epoch       DateTime
+  fetchedAt   DateTime  @default(now())
+
+  @@index([satelliteId])
+  @@map("tle_data")
+}
+
+model Pass {
+  id              String        @id @default(uuid())
+  groundStationId String
+  groundStation   GroundStation @relation(fields: [groundStationId], references: [id], onDelete: Cascade)
+  satelliteId     String
+  satellite       Satellite     @relation(fields: [satelliteId], references: [id], onDelete: Cascade)
+  startTime       DateTime
+  endTime         DateTime
+  maxElevation    Float
+  createdAt       DateTime      @default(now())
+
+  notifications   Notification[]
+  passLogs        PassLog[]
+
+  @@index([groundStationId])
+  @@index([satelliteId])
+  @@map("passes")
+}
+
+model Favorite {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  satelliteId String
+  satellite   Satellite @relation(fields: [satelliteId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, satelliteId])
+  @@map("favorites")
+}
+
+model NotificationPreference {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  satelliteId  String?
+  satellite    Satellite? @relation(fields: [satelliteId], references: [id], onDelete: Cascade)
+  minElevation Float      @default(10)
+  createdAt    DateTime   @default(now())
+
+  @@map("notification_preferences")
+}
+
+model Notification {
+  id      String   @id @default(uuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passId  String
+  pass    Pass     @relation(fields: [passId], references: [id], onDelete: Cascade)
+  message String
+  sentAt  DateTime @default(now())
+  read    Boolean  @default(false)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model PassLog {
+  id       String   @id @default(uuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passId   String
+  pass     Pass     @relation(fields: [passId], references: [id], onDelete: Cascade)
+  viewedAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("pass_logs")
+}
+
+model ApiSyncHistory {
+  id           String   @id @default(uuid())
+  source       String
+  syncedAt     DateTime @default(now())
+  recordsCount Int      @default(0)
+  status       String
+  errorMessage String?
+
+  @@map("api_sync_history")
 }
